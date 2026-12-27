@@ -1,0 +1,90 @@
+# La température de l'eau prévue : la grille du jour, fabriquée ici, publiée sous la Release à tag fixe
+# « temperature-eau » de ce dépôt (docs/394 du dépôt du code ; réponses 193.26 a, 193.34 a et 193.35 a du pilote).
+#
+# COPIE PUBLIQUE : la source vit dans le dépôt du code (tools/eau/public/temperature-eau.yml), et se recopie ici par
+# tools/eau/copie-publique.ts. Ne se modifie pas ici.
+#
+# Chaque jour à 12 h 30 UTC, une fois les modèles de Copernicus Marine mis à jour : eau/grille.ts lit le catalogue et les
+# magasins ARCO (sans compte, une requête par seconde), puis les quatre lacs d'Alplakes, et écrit la grille dans
+# `publication/`. Rien n'est publié si la fabrication échoue : les appareils gardent celle de la veille, qui couvre
+# encore cinq jours.
+#
+# AUCUN SECRET : le jeton du job suffit, il n'écrit que dans ce dépôt.
+
+name: Température de l'eau
+
+on:
+  schedule:
+    - cron: '30 12 * * *'
+  workflow_dispatch:
+
+# Créer la Release, y envoyer les fichiers, en retirer les anciens ; pousser la ligne qui garde le job éveillé.
+permissions:
+  contents: write
+
+# Deux fabrications simultanées publieraient l'une par-dessus l'autre.
+concurrency: temperature-eau
+
+jobs:
+  fabriquer:
+    runs-on: ubuntu-latest
+    # Six minutes mesurées à une requête par seconde (docs/394 § 2) : trente laissent passer un serveur lent, pas une boucle.
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: temperature-eau
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 24 lit le TypeScript tel quel : ni dépendance, ni compilation.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Fabriquer la grille du jour
+        run: node eau/grille.ts --sortie publication
+
+      - name: Publier sous la Release temperature-eau
+        run: |
+          set -euo pipefail
+          titre="$(node eau/grille.ts --titre publication)"
+          # LA PREMIÈRE FOIS, EN PRÉ-PUBLICATION, ET POUR TOUJOURS : « latest » sert les paquets de cartes.
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "$titre" --notes-file publication/notes.md
+          fi
+          if [ "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" != "true" ]; then
+            gh release edit "$TAG" --prerelease
+            echo "::error::La Release $TAG n'était plus en pré-publication : recochée. Vérifier que « latest » sert toujours les cartes."
+            exit 1
+          fi
+          # LES GRILLES ET LES LACS D'ABORD, LE MANIFESTE ENSUITE : un manifeste ne décrit jamais un fichier absent. Les
+          # noms portent le jour : rien de la veille n'est remplacé.
+          find publication -maxdepth 1 \( -name '*.i16z' -o -name 'lacs-*.json' \) -print0 | xargs -0 gh release upload "$TAG" --clobber
+          # Le manifeste, lui, se remplace : un envoi qui échoue après avoir retiré l'ancien laisserait la Release sans
+          # manifeste ; il se refait une fois.
+          gh release upload "$TAG" publication/eau-manifeste.json --clobber || { sleep 30; gh release upload "$TAG" publication/eau-manifeste.json --clobber; }
+          gh release edit "$TAG" --title "$titre" --notes-file publication/notes.md
+          # LES FABRICATIONS D'AVANT L'AVANT-DERNIÈRE se retirent : un appareil qui a lu le manifeste de la veille trouve
+          # encore ses fichiers. eau/grille.ts ne nomme jamais un fichier qui n'est pas une grille ou des lacs.
+          gh release view "$TAG" --json assets --jq '.assets[].name' | node eau/grille.ts --a-retirer > publication/a-retirer.txt
+          while IFS= read -r nom; do
+            if [ -n "$nom" ]; then gh release delete-asset "$TAG" "$nom" --yes; fi
+          done < publication/a-retirer.txt
+          echo "Retirés : $(wc -l < publication/a-retirer.txt) fichiers."
+
+      # RESTER ÉVEILLÉ : GitHub suspend une tâche planifiée après soixante jours sans commit dans le dépôt. Une ligne datée,
+      # poussée quand le dernier commit a plus de quarante-cinq jours.
+      - name: Rester éveillé
+        # Même un jour où la fabrication a échoué : un dépôt endormi ne la relancerait plus.
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          age=$(( ( $(date -u +%s) - $(git log -1 --format=%ct) ) / 86400 ))
+          if [ "$age" -lt 45 ]; then echo "Dernier commit il y a $age jours."; exit 0; fi
+          date -u +%F > eau/vivant.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add eau/vivant.txt
+          git commit -m "eau : rester éveillé ($age jours sans commit)"
+          git push
