@@ -21,6 +21,8 @@ Les deux dernières fabrications restent dans la Release ; les plus anciennes en
 - Mediterranean Sea Physics Analysis and Forecast (MEDSEA_ANALYSISFORECAST_PHY_006_013), <https://doi.org/10.48670/mds-00359> ;
 - Global Ocean Physics Analysis and Forecast (GLOBAL_ANALYSISFORECAST_PHY_001_024), <https://doi.org/10.48670/moi-00016>.
 
+**Qui emploie ces fichiers les emploie sous la licence de Copernicus Marine** (<https://marine.copernicus.eu/user-corner/service-commitments-and-licence>), comme le titulaire : en particulier sa clause 2.6, qui demande de garder trace de l’emploi des produits de Copernicus Marine et de reporter cette exigence dans toute licence qui en descend. Ces produits sont fournis sans garantie d’exactitude ni de disponibilité (clauses 4 et 5 de la même licence). *Use of these files is subject to the Copernicus Marine licence, including its clause 2.6 (keep records of the use of Copernicus Marine products, and pass this requirement on in any descending licence); the products are provided without warranty as to their accuracy or availability (clauses 4 and 5).*
+
 **Alplakes.** Data: Alplakes, Eawag (CC BY 4.0). Licence : <https://creativecommons.org/licenses/by/4.0/>. Source : <https://alplakes-api.eawag.ch>.
 
 Chaque donnée garde la licence de sa source, que cet avis ne restreint pas.
